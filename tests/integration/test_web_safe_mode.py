@@ -133,11 +133,46 @@ class TestRoleScopedAccess:
             )
             assert own_dash["performance_metrics"]["total_clients"] == 3
             assert len(own_dash["clients"]) == 3
+            assert "client_testimonials" in own_dash["agent_info"]
 
             other_dash = await call_tool_json(
                 server, "get_agent_dashboard", {"agent_id": "AGENT002"}
             )
             assert "clients" not in other_dash
+            assert "client_testimonials" not in other_dash["agent_info"]
+
+            # Endpoint-level checks for owner-only testimonials across agent tools/resources.
+            all_agents = await call_tool_json(server, "get_all_agents", {})
+            by_id = {a["id"]: a for a in all_agents}
+            assert "client_testimonials" in by_id["AGENT001"]
+            assert "client_testimonials" not in by_id["AGENT002"]
+
+            own_detail_agent = await call_tool_json(
+                server, "get_agent_details", {"agent_id": "AGENT001"}
+            )
+            other_detail_agent = await call_tool_json(
+                server, "get_agent_details", {"agent_id": "AGENT002"}
+            )
+            assert "client_testimonials" in own_detail_agent
+            assert "client_testimonials" not in other_detail_agent
+
+            searched = await call_tool_json(
+                server, "search_agents", {"query": "Riverside"}
+            )
+            searched_by_id = {a["id"]: a for a in searched["agents"]}
+            assert "client_testimonials" in searched_by_id["AGENT001"]
+            assert "client_testimonials" not in searched_by_id["AGENT002"]
+
+            all_agents_res = await read_resource_json(server, "realestate://all-agents")
+            res_by_id = {a["id"]: a for a in all_agents_res}
+            assert "client_testimonials" in res_by_id["AGENT001"]
+            assert "client_testimonials" not in res_by_id["AGENT002"]
+
+            other_dash_res = await read_resource_json(
+                server, "realestate://agent/AGENT002/dashboard"
+            )
+            assert "client_testimonials" not in other_dash_res["agent_info"]
+            assert "clients" not in other_dash_res
 
             sys_resp = await call_tool_json(server, "get_server_info", {})
             assert "Unauthorized" in sys_resp["error"]
@@ -161,6 +196,9 @@ class TestRoleScopedAccess:
 
             cfg = await read_resource_json(server, "realestate://server-config")
             assert "enabled_categories" in cfg
+
+            admin_agents = await call_tool_json(server, "get_all_agents", {})
+            assert all("client_testimonials" in a for a in admin_agents)
 
     async def test_max_results_cap_and_deep_analysis_web_safe(self, monkeypatch):
         monkeypatch.setenv("REALESTATE_MCP_WEB_SAFE", "true")

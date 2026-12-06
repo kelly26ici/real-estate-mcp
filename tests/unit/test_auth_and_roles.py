@@ -160,17 +160,48 @@ class TestSanitizers:
             "id": "AGENT001",
             "name": "Sarah",
             "bio": "Top agent",
-            "client_testimonials": [{"client_name": "Secret Client"}],
+            "client_testimonials": [
+                {"client_name": "Secret Client", "rating": 5, "extra_pii": "x"}
+            ],
+            "recent_sales": [
+                {
+                    "address": "100 Main St",
+                    "sale_price": 450000,
+                    "notes": "Private seller note",
+                    "concessions": "$3000",
+                    "secret_col": "hidden",
+                }
+            ],
             "ssn_last4": "1234",
         }
         public_agent = sanitize_agent(agent, role="public")
         assert "client_testimonials" not in public_agent
         assert "ssn_last4" not in public_agent
         assert public_agent["name"] == "Sarah"
+        assert public_agent["recent_sales"] == [
+            {"address": "100 Main St", "sale_price": 450000}
+        ]
 
-        staff_agent = sanitize_agent(agent, role="agent")
-        assert "client_testimonials" in staff_agent
-        assert "ssn_last4" not in staff_agent
+        # Non-owning agent cannot view AGENT001's testimonials or internal nested sales.
+        other_agent_view = sanitize_agent(
+            agent, caller=CallerIdentity(role="agent", agent_id="AGENT002")
+        )
+        assert "client_testimonials" not in other_agent_view
+        assert "notes" not in other_agent_view["recent_sales"][0]
+
+        # Owning agent and admin retain testimonials (with testimonial allowlist) & internal nested sales.
+        owner_view = sanitize_agent(
+            agent, caller=CallerIdentity(role="agent", agent_id="AGENT001")
+        )
+        assert owner_view["client_testimonials"] == [
+            {"client_name": "Secret Client", "rating": 5}
+        ]
+        assert owner_view["recent_sales"][0]["notes"] == "Private seller note"
+        assert "secret_col" not in owner_view["recent_sales"][0]
+
+        admin_view = sanitize_agent(agent, caller=CallerIdentity(role="admin"))
+        assert "client_testimonials" in admin_view
+        assert "ssn_last4" not in admin_view
 
         sale = {
             "id": "SALE001",

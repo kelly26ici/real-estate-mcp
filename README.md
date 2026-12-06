@@ -342,9 +342,9 @@ Unconfigured optional domains (`sales`, `areas`, `amenities`, `market`) return e
 ### 2. Role-Scoped Access (`public` vs. `agent` vs. `admin`)
 
 In `REALESTATE_MCP_WEB_SAFE=true`:
-- **Public visitors (`public`):** Can search, filter, and ask the AI to compare listings (`compare_properties`), view **public agent profiles & listings** (without client PII or testimonials), explore neighborhoods/market trends, run mortgage/CMA calculators, and use enabled live integrations.
-- **Logged-in agents (`agent`):** Can also query their own customer counts (`get_agent_client_summary` — *"How many customers have I had?"*) and own client details, strictly scoped to the verified `agent_id` in the backend-signed token.
-- **Admins (`admin`):** Organization-wide read-only visibility across agents, clients, and `get_data_summary`.
+- **Public visitors (`public`):** Can search, filter, and ask the AI to compare listings (`compare_properties`), view **public agent profiles & listings** (`client_testimonials`, internal sales notes, and client PII stripped), explore neighborhoods/market trends, run mortgage/CMA calculators, and use enabled live integrations.
+- **Logged-in agents (`agent`):** Can also query their own customer counts (`get_agent_client_summary` — *"How many customers have I had?"*), own client details, and own profile `client_testimonials` (owner-only), strictly scoped to the verified `agent_id` in the backend-signed token. Nested `recent_sales` on agent profiles are recursively sanitized by role.
+- **Admins (`admin`):** Organization-wide read-only visibility across agents (including `client_testimonials`), clients, and `get_data_summary`.
 
 ### 3. LangChain `create_agent` Example
 
