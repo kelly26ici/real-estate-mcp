@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Architecture RFCs & Questions
+    url: https://github.com/kelly26ici/real-estate-mcp/discussions
+    about: Propose larger designs or ask usage questions in GitHub Discussions.
