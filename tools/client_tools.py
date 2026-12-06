@@ -13,7 +13,7 @@ from mcp.server.fastmcp import FastMCP
 from auth_context import get_caller_identity
 from feature_flags import is_web_safe_mode, max_query_results
 from sanitizers import cap_results, sanitize_client, sanitize_property
-from utils import PropertyFilter, audit, data_manager
+from utils import PropertyFilter, audit, data_manager, resolve_data_manager
 
 
 def _unauthorized_error() -> str:
@@ -34,8 +34,9 @@ def register_client_tools(mcp: FastMCP):
     @mcp.tool()
     def get_all_clients() -> str:
         """Get client records (scoped to caller role when web-safe mode is enabled)."""
+        dm = resolve_data_manager(data_manager)
         if not is_web_safe_mode():
-            clients = data_manager.get_all_clients()
+            clients = dm.get_all_clients()
             return json.dumps(clients, indent=2)
 
         identity = get_caller_identity()
@@ -43,19 +44,20 @@ def register_client_tools(mcp: FastMCP):
         if identity.role == "public":
             return _unauthorized_error()
         if identity.is_agent() and identity.agent_id:
-            scoped = data_manager.get_clients_by_agent(identity.agent_id)
+            scoped = dm.get_clients_by_agent(identity.agent_id)
             sanitized = [sanitize_client(c) for c in scoped]
             return json.dumps(cap_results(sanitized, max_query_results()), indent=2)
         if identity.is_admin():
-            sanitized = [sanitize_client(c) for c in data_manager.get_all_clients()]
+            sanitized = [sanitize_client(c) for c in dm.get_all_clients()]
             return json.dumps(cap_results(sanitized, max_query_results()), indent=2)
         return _unauthorized_error()
 
     @mcp.tool()
     def get_client_details(client_id: str) -> str:
         """Get detailed information about a specific client by ID."""
+        dm = resolve_data_manager(data_manager)
         if not is_web_safe_mode():
-            client = data_manager.get_client_by_id(client_id)
+            client = dm.get_client_by_id(client_id)
             if client:
                 return json.dumps(client, indent=2)
             return f"Client with ID {client_id} not found"
@@ -70,7 +72,7 @@ def register_client_tools(mcp: FastMCP):
         if identity.role == "public":
             return _unauthorized_error()
 
-        client = data_manager.get_client_by_id(client_id)
+        client = dm.get_client_by_id(client_id)
         if not client or not identity.can_access_agent_clients(client.get("agent_id")):
             return json.dumps({"error": "Client not found or access denied."}, indent=2)
         return json.dumps(sanitize_client(client), indent=2)
@@ -83,6 +85,7 @@ def register_client_tools(mcp: FastMCP):
         ``agent_id`` (answering e.g. 'how many customers have I had?').
         For admins, returns the requested agent's summary or all clients.
         """
+        dm = resolve_data_manager(data_manager)
         identity = get_caller_identity()
         audit(
             "get_agent_client_summary",
@@ -107,25 +110,23 @@ def register_client_tools(mcp: FastMCP):
                     )
                 target_agent_id = identity.agent_id
                 clients = (
-                    data_manager.get_clients_by_agent(target_agent_id)
-                    if target_agent_id
-                    else []
+                    dm.get_clients_by_agent(target_agent_id) if target_agent_id else []
                 )
             elif identity.is_admin():
                 target_agent_id = agent_id or None
                 clients = (
-                    data_manager.get_clients_by_agent(target_agent_id)
+                    dm.get_clients_by_agent(target_agent_id)
                     if target_agent_id
-                    else data_manager.get_all_clients()
+                    else dm.get_all_clients()
                 )
             else:
                 return _unauthorized_error()
         else:
             target_agent_id = agent_id or None
             clients = (
-                data_manager.get_clients_by_agent(target_agent_id)
+                dm.get_clients_by_agent(target_agent_id)
                 if target_agent_id
-                else data_manager.get_all_clients()
+                else dm.get_all_clients()
             )
 
         status_counts = dict(Counter(c.get("status", "Unknown") for c in clients))
@@ -143,6 +144,7 @@ def register_client_tools(mcp: FastMCP):
     @mcp.tool()
     def match_client_preferences(client_id: str) -> str:
         """Match properties to a client's preferences and budget."""
+        dm = resolve_data_manager(data_manager)
         if is_web_safe_mode():
             identity = get_caller_identity()
             audit(
@@ -153,7 +155,7 @@ def register_client_tools(mcp: FastMCP):
             )
             if identity.role == "public":
                 return _unauthorized_error()
-            client = data_manager.get_client_by_id(client_id)
+            client = dm.get_client_by_id(client_id)
             if not client or not identity.can_access_agent_clients(
                 client.get("agent_id")
             ):
@@ -161,7 +163,7 @@ def register_client_tools(mcp: FastMCP):
                     {"error": "Client not found or access denied."}, indent=2
                 )
         else:
-            client = data_manager.get_client_by_id(client_id)
+            client = dm.get_client_by_id(client_id)
             if not client:
                 return f"Client with ID {client_id} not found"
 
@@ -182,7 +184,7 @@ def register_client_tools(mcp: FastMCP):
             ),
         )
 
-        matching_properties = data_manager.filter_properties(filters)
+        matching_properties = dm.filter_properties(filters)
         if is_web_safe_mode():
             matching_properties = cap_results(
                 [sanitize_property(p) for p in matching_properties],

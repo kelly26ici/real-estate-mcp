@@ -1,0 +1,93 @@
+{
+  "properties": {
+    "table": "public.listings",
+    "filters": {
+      "status": "Active"
+    },
+    "columns": {
+      "id": "id",
+      "address": "address",
+      "city": "city",
+      "state": "state",
+      "zip_code": "zip_code",
+      "area": "area",
+      "property_type": "property_type",
+      "style": "style",
+      "year_built": "year_built",
+      "price": "price",
+      "bedrooms": "bedrooms",
+      "bathrooms": "bathrooms",
+      "square_feet": "square_feet",
+      "lot_size": "lot_size",
+      "description": "description",
+      "features": "features",
+      "images": "images",
+      "agent_id": "agent_id",
+      "list_date": "list_date",
+      "status": "status",
+      "open_house": "open_house"
+    }
+  },
+  "agents": {
+    "table": "public.agents",
+    "columns": {
+      "id": "id",
+      "name": "name",
+      "title": "title",
+      "phone": "phone",
+      "email": "email",
+      "photo": "photo",
+      "license_number": "license_number",
+      "years_experience": "years_experience",
+      "specializations": "specializations",
+      "expertise_areas": "expertise_areas",
+      "certifications": "certifications",
+      "languages": "languages",
+      "bio": "bio",
+      "achievements": "achievements",
+      "recent_sales": "recent_sales"
+    }
+  },
+  "clients": {
+    "table": "public.clients",
+    "columns": {
+      "id": "id",
+      "name": "name",
+      "type": "type",
+      "status": "status",
+      "contact_info": "contact_info",
+      "preferences": "preferences",
+      "property_to_sell": "property_to_sell",
+      "motivation": "motivation",
+      "timeline": "timeline",
+      "financing": "financing",
+      "agent_id": "agent_id",
+      "notes": "notes",
+      "last_contact": "last_contact",
+      "next_follow_up": "next_follow_up",
+      "viewed_properties": "viewed_properties",
+      "listing_status": "listing_status"
+    }
+  },
+  "sales": {
+    "table": "public.recent_sales",
+    "columns": {
+      "id": "id",
+      "property_address": "property_address",
+      "area": "area",
+      "property_type": "property_type",
+      "style": "style",
+      "bedrooms": "bedrooms",
+      "bathrooms": "bathrooms",
+      "square_feet": "square_feet",
+      "lot_size": "lot_size",
+      "list_price": "list_price",
+      "sale_price": "sale_price",
+      "list_date": "list_date",
+      "sale_date": "sale_date",
+      "days_on_market": "days_on_market",
+      "agent_id": "agent_id",
+      "price_per_sqft": "price_per_sqft"
+    }
+  }
+}

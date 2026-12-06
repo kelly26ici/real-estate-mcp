@@ -8,7 +8,7 @@ from mcp.server.fastmcp import FastMCP
 
 from auth_context import get_caller_identity
 from feature_flags import enabled_categories, is_web_safe_mode
-from utils import audit, data_manager
+from utils import audit, data_manager, resolve_data_manager
 
 
 def _admin_required_error() -> str:
@@ -26,7 +26,7 @@ def register_system_tools(mcp: FastMCP):
         if is_web_safe_mode() and not get_caller_identity().is_admin():
             return _admin_required_error()
         audit("refresh_data")
-        data_manager.refresh_data()
+        resolve_data_manager(data_manager).refresh_data()
         return "Data cache refreshed successfully"
 
     @mcp.tool()
@@ -39,7 +39,7 @@ def register_system_tools(mcp: FastMCP):
             {
                 "server": "Real Estate MCP Server",
                 "version": "2.0.0",
-                "data_stats": data_manager.stats(),
+                "data_stats": resolve_data_manager(data_manager).stats(),
                 "enabled_categories": enabled_categories(),
             },
             indent=2,
@@ -50,34 +50,35 @@ def register_system_tools(mcp: FastMCP):
         """Get summary statistics of all data in the system"""
         if is_web_safe_mode() and not get_caller_identity().is_admin():
             return _admin_required_error()
+        dm = resolve_data_manager(data_manager)
         summary = {
             "properties": {
-                "total_active_listings": len(data_manager.get_all_properties()),
-                "price_range": data_manager.properties.get("price_range", {}),
+                "total_active_listings": len(dm.get_all_properties()),
+                "price_range": dm.properties.get("price_range", {}),
             },
-            "agents": {"total_agents": len(data_manager.get_all_agents())},
+            "agents": {"total_agents": len(dm.get_all_agents())},
             "clients": {
-                "total_clients": len(data_manager.get_all_clients()),
-                "lead_sources": data_manager.clients.get("lead_sources", {}),
+                "total_clients": len(dm.get_all_clients()),
+                "lead_sources": dm.clients.get("lead_sources", {}),
             },
             "sales": {
-                "total_recent_sales": len(data_manager.get_recent_sales()),
-                "sales_summary": data_manager.transactions.get("sales_summary", {}),
+                "total_recent_sales": len(dm.get_recent_sales()),
+                "sales_summary": dm.transactions.get("sales_summary", {}),
             },
             "areas": {
-                "total_areas": len(data_manager.get_all_areas()),
+                "total_areas": len(dm.get_all_areas()),
                 "city_info": {
-                    "name": data_manager.areas.get("city_name"),
-                    "population": data_manager.areas.get("population"),
+                    "name": dm.areas.get("city_name"),
+                    "population": dm.areas.get("population"),
                 },
             },
             "market": {
-                "current_market_type": data_manager.market.get(
-                    "market_overview", {}
-                ).get("market_type"),
-                "avg_days_on_market": data_manager.market.get(
-                    "market_overview", {}
-                ).get("avg_days_on_market"),
+                "current_market_type": dm.market.get("market_overview", {}).get(
+                    "market_type"
+                ),
+                "avg_days_on_market": dm.market.get("market_overview", {}).get(
+                    "avg_days_on_market"
+                ),
             },
         }
 

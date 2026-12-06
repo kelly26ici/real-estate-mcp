@@ -78,8 +78,6 @@ def _heuristic_only_payload(
 def register_deep_analysis_tools(mcp: FastMCP) -> None:
     """Register deep property analysis tools with the MCP server."""
 
-    data = get_data_manager()
-
     @mcp.tool()
     async def deep_analyze_property(
         property_id: str,
@@ -91,7 +89,7 @@ def register_deep_analysis_tools(mcp: FastMCP) -> None:
         output when the client does not support sampling. Not financial advice.
         """
         audit("deep_analyze_property", property_id=property_id, focus=focus)
-        heuristic = _heuristic_summary(data, property_id)
+        heuristic = _heuristic_summary(get_data_manager(), property_id)
         if "error" in heuristic:
             return json.dumps(heuristic, indent=2)
 
