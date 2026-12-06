@@ -6,7 +6,7 @@ import json
 
 from mcp.server.fastmcp import FastMCP
 
-from utils import data_manager
+from utils import data_manager, resolve_data_manager
 
 
 def register_location_resources(mcp: FastMCP):
@@ -15,10 +15,10 @@ def register_location_resources(mcp: FastMCP):
     @mcp.resource("realestate://all-areas")
     def get_all_areas_resource() -> str:
         """Information about all areas in the city"""
-        areas = data_manager.get_all_areas()
+        areas = resolve_data_manager(data_manager).get_all_areas()
         return json.dumps(areas, indent=2)
 
     @mcp.resource("realestate://amenities")
     def get_amenities_resource() -> str:
         """All amenities data including schools, parks, shopping, healthcare"""
-        return json.dumps(data_manager.amenities, indent=2)
+        return json.dumps(resolve_data_manager(data_manager).amenities, indent=2)

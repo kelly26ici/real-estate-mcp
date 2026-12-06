@@ -9,7 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from auth_context import get_caller_identity
 from feature_flags import is_web_safe_mode, max_query_results
 from sanitizers import cap_results, sanitize_sale
-from utils import data_manager
+from utils import data_manager, resolve_data_manager
 
 
 def register_market_resources(mcp: FastMCP):
@@ -18,15 +18,16 @@ def register_market_resources(mcp: FastMCP):
     @mcp.resource("realestate://market-overview")
     def get_market_overview_resource() -> str:
         """Current market overview and trends"""
-        overview = data_manager.get_market_overview()
+        overview = resolve_data_manager(data_manager).get_market_overview()
         return json.dumps(overview, indent=2)
 
     @mcp.resource("realestate://market/area/{area}")
     def get_area_market_resource(area: str) -> str:
         """Market analysis for a specific area"""
-        market_data = data_manager.get_area_market_data(area)
-        area_info = data_manager.get_area_info(area)
-        sales = data_manager.get_sales_by_area(area)
+        dm = resolve_data_manager(data_manager)
+        market_data = dm.get_area_market_data(area)
+        area_info = dm.get_area_info(area)
+        sales = dm.get_sales_by_area(area)
         if is_web_safe_mode():
             identity = get_caller_identity()
             sales = cap_results(

@@ -44,8 +44,6 @@ def _area_ppsf(sales: List[Dict[str, Any]]) -> Optional[float]:
 def register_valuation_tools(mcp: FastMCP) -> None:
     """Register valuation and investment tools with the MCP server."""
 
-    data = get_data_manager()
-
     @mcp.tool()
     def estimate_property_value(property_id: str) -> str:
         """Estimate a property's value from comparable area sales (CMA-style).
@@ -55,6 +53,7 @@ def register_valuation_tools(mcp: FastMCP) -> None:
         the current list price.
         """
         audit("estimate_property_value", property_id=property_id)
+        data = get_data_manager()
         prop = data.get_property_by_id(property_id)
         if not prop:
             return json.dumps(
@@ -93,7 +92,7 @@ def register_valuation_tools(mcp: FastMCP) -> None:
     def comparable_market_analysis(area: str) -> str:
         """Summarize comparable sales for an area (avg price, price/sqft, DOM)."""
         audit("comparable_market_analysis", area=area)
-        comps = data.get_sales_by_area(area)
+        comps = get_data_manager().get_sales_by_area(area)
         if not comps:
             return json.dumps(
                 {
@@ -174,7 +173,7 @@ def register_valuation_tools(mcp: FastMCP) -> None:
         ``down_payment_pct`` is a percentage of the list price.
         """
         audit("analyze_listing_investment", property_id=property_id)
-        prop = data.get_property_by_id(property_id)
+        prop = get_data_manager().get_property_by_id(property_id)
         if not prop:
             return json.dumps(
                 {"error": f"Property with ID {property_id} not found"}, indent=2

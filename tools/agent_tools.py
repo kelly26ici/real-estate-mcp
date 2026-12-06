@@ -18,7 +18,7 @@ from sanitizers import (
     sanitize_property,
     sanitize_sale,
 )
-from utils import audit, data_manager
+from utils import audit, data_manager, resolve_data_manager
 
 
 def register_agent_tools(mcp: FastMCP):
@@ -27,7 +27,7 @@ def register_agent_tools(mcp: FastMCP):
     @mcp.tool()
     def get_all_agents() -> str:
         """Get all real estate agent profiles"""
-        agents = data_manager.get_all_agents()
+        agents = resolve_data_manager(data_manager).get_all_agents()
         if is_web_safe_mode():
             identity = get_caller_identity()
             agents = cap_results(
@@ -39,7 +39,7 @@ def register_agent_tools(mcp: FastMCP):
     @mcp.tool()
     def get_agent_details(agent_id: str) -> str:
         """Get detailed information about a specific agent by ID"""
-        agent = data_manager.get_agent_by_id(agent_id)
+        agent = resolve_data_manager(data_manager).get_agent_by_id(agent_id)
         if agent:
             if is_web_safe_mode():
                 identity = get_caller_identity()
@@ -50,7 +50,7 @@ def register_agent_tools(mcp: FastMCP):
     @mcp.tool()
     def search_agents(query: str) -> str:
         """Search agents by name, specialization, or expertise area"""
-        results = data_manager.search_agents(query)
+        results = resolve_data_manager(data_manager).search_agents(query)
         if is_web_safe_mode():
             identity = get_caller_identity()
             results = cap_results(
@@ -64,8 +64,9 @@ def register_agent_tools(mcp: FastMCP):
     @mcp.tool()
     def get_agent_properties(agent_id: str) -> str:
         """Get all properties handled by a specific agent"""
-        properties = data_manager.get_properties_by_agent(agent_id)
-        agent = data_manager.get_agent_by_id(agent_id)
+        dm = resolve_data_manager(data_manager)
+        properties = dm.get_properties_by_agent(agent_id)
+        agent = dm.get_agent_by_id(agent_id)
         if is_web_safe_mode():
             properties = cap_results(
                 [sanitize_property(p) for p in properties], max_query_results()
@@ -84,8 +85,9 @@ def register_agent_tools(mcp: FastMCP):
     @mcp.tool()
     def get_agent_sales(agent_id: str) -> str:
         """Get recent sales by a specific agent"""
-        sales = data_manager.get_sales_by_agent(agent_id)
-        agent = data_manager.get_agent_by_id(agent_id)
+        dm = resolve_data_manager(data_manager)
+        sales = dm.get_sales_by_agent(agent_id)
+        agent = dm.get_agent_by_id(agent_id)
         if is_web_safe_mode():
             identity = get_caller_identity()
             sales = cap_results(
@@ -106,9 +108,10 @@ def register_agent_tools(mcp: FastMCP):
     @mcp.tool()
     def get_agent_clients(agent_id: str = "") -> str:
         """Get all clients for a specific agent (role-scoped in web-safe mode)."""
+        dm = resolve_data_manager(data_manager)
         if not is_web_safe_mode():
-            clients = data_manager.get_clients_by_agent(agent_id)
-            agent = data_manager.get_agent_by_id(agent_id)
+            clients = dm.get_clients_by_agent(agent_id)
+            agent = dm.get_agent_by_id(agent_id)
             return json.dumps(
                 {
                     "agent_id": agent_id,
@@ -149,14 +152,12 @@ def register_agent_tools(mcp: FastMCP):
             return json.dumps({"error": "Unauthorized."}, indent=2)
 
         clients = (
-            data_manager.get_clients_by_agent(target_id)
-            if target_id
-            else data_manager.get_all_clients()
+            dm.get_clients_by_agent(target_id) if target_id else dm.get_all_clients()
         )
         sanitized_clients = cap_results(
             [sanitize_client(c) for c in clients], max_query_results()
         )
-        agent = data_manager.get_agent_by_id(target_id) if target_id else None
+        agent = dm.get_agent_by_id(target_id) if target_id else None
         return json.dumps(
             {
                 "agent_id": target_id or "ALL",
@@ -170,15 +171,16 @@ def register_agent_tools(mcp: FastMCP):
     @mcp.tool()
     def get_agent_dashboard(agent_id: str) -> str:
         """Get dashboard for an agent (clients included only for owner/admin)."""
-        agent = data_manager.get_agent_by_id(agent_id)
+        dm = resolve_data_manager(data_manager)
+        agent = dm.get_agent_by_id(agent_id)
         if not agent:
             return f"Agent with ID {agent_id} not found"
 
         dashboard = build_agent_dashboard_payload(
             agent_id=agent_id,
             agent=agent,
-            properties=data_manager.get_properties_by_agent(agent_id),
-            clients=data_manager.get_clients_by_agent(agent_id),
-            sales=data_manager.get_sales_by_agent(agent_id),
+            properties=dm.get_properties_by_agent(agent_id),
+            clients=dm.get_clients_by_agent(agent_id),
+            sales=dm.get_sales_by_agent(agent_id),
         )
         return json.dumps(dashboard, indent=2)

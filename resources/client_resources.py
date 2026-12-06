@@ -9,7 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from auth_context import get_caller_identity
 from feature_flags import is_web_safe_mode, max_query_results
 from sanitizers import cap_results, sanitize_property
-from utils import PropertyFilter, audit, data_manager
+from utils import PropertyFilter, audit, data_manager, resolve_data_manager
 
 
 def register_client_resources(mcp: FastMCP):
@@ -37,7 +37,8 @@ def register_client_resources(mcp: FastMCP):
                     indent=2,
                 )
 
-        client = data_manager.get_client_by_id(client_id)
+        dm = resolve_data_manager(data_manager)
+        client = dm.get_client_by_id(client_id)
         if not client:
             return json.dumps(
                 {"error": f"Client with ID {client_id} not found"}, indent=2
@@ -75,7 +76,7 @@ def register_client_resources(mcp: FastMCP):
             ),
         )
 
-        matching_properties = data_manager.filter_properties(filters)
+        matching_properties = dm.filter_properties(filters)
         if is_web_safe_mode():
             matching_properties = cap_results(
                 [sanitize_property(p) for p in matching_properties],

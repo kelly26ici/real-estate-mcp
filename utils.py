@@ -527,16 +527,36 @@ class RealEstateDataManager:
         }
 
 
+def _create_data_manager() -> Any:
+    """Instantiate the configured data backend (``json`` or ``postgres``)."""
+    backend = os.environ.get("DATA_BACKEND", "json").strip().lower()
+    if backend == "postgres":
+        from db_backend import PostgresDataManager
+
+        return PostgresDataManager()
+    if backend != "json":
+        raise ValueError(
+            f"Unsupported DATA_BACKEND: {backend!r} (expected 'json' or 'postgres')"
+        )
+    return RealEstateDataManager()
+
+
 # Global instance (retained for backward compatibility with existing imports).
-data_manager = RealEstateDataManager()
+data_manager: Any = _create_data_manager()
+_DEFAULT_DATA_MANAGER = data_manager
 
 
 @lru_cache(maxsize=1)
-def get_data_manager() -> RealEstateDataManager:
-    """Return the process-wide :class:`RealEstateDataManager` singleton.
+def get_data_manager() -> Any:
+    """Return the process-wide data manager singleton (JSON or PostgreSQL)."""
+    backend = os.environ.get("DATA_BACKEND", "json").strip().lower()
+    if backend == "json" and isinstance(_DEFAULT_DATA_MANAGER, RealEstateDataManager):
+        return data_manager
+    return _create_data_manager()
 
-    New modules should prefer this accessor over importing the module-level
-    ``data_manager`` global; both return the same underlying instance.
-    """
 
-    return data_manager
+def resolve_data_manager(module_dm: Any) -> Any:
+    """Return a test-patched ``module_dm`` or the active ``get_data_manager()``."""
+    if module_dm is not _DEFAULT_DATA_MANAGER:
+        return module_dm
+    return get_data_manager()

@@ -9,7 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from auth_context import get_caller_identity
 from feature_flags import is_web_safe_mode, max_query_results
 from sanitizers import cap_results, sanitize_sale
-from utils import data_manager
+from utils import data_manager, resolve_data_manager
 
 
 def register_market_tools(mcp: FastMCP):
@@ -18,19 +18,19 @@ def register_market_tools(mcp: FastMCP):
     @mcp.tool()
     def get_market_overview() -> str:
         """Get overall market overview and trends"""
-        overview = data_manager.get_market_overview()
+        overview = resolve_data_manager(data_manager).get_market_overview()
         return json.dumps(overview, indent=2)
 
     @mcp.tool()
     def get_price_analytics() -> str:
         """Get comprehensive price analytics and market data"""
-        analytics = data_manager.get_price_analytics()
+        analytics = resolve_data_manager(data_manager).get_price_analytics()
         return json.dumps(analytics, indent=2)
 
     @mcp.tool()
     def get_area_market_data(area: str) -> str:
         """Get market performance data for a specific area"""
-        market_data = data_manager.get_area_market_data(area)
+        market_data = resolve_data_manager(data_manager).get_area_market_data(area)
         if market_data:
             return json.dumps({"area": area, "market_data": market_data}, indent=2)
         return f"Market data for area '{area}' not found"
@@ -39,7 +39,7 @@ def register_market_tools(mcp: FastMCP):
     def compare_areas(areas: str) -> str:
         """Compare market data across multiple areas (comma-separated list)"""
         area_list = [area.strip() for area in areas.split(",")]
-        comparison = data_manager.compare_areas(area_list)
+        comparison = resolve_data_manager(data_manager).compare_areas(area_list)
 
         return json.dumps(
             {"areas_compared": area_list, "comparison": comparison}, indent=2
@@ -48,13 +48,15 @@ def register_market_tools(mcp: FastMCP):
     @mcp.tool()
     def get_investment_opportunities() -> str:
         """Get investment opportunities and rental market data"""
-        opportunities = data_manager.get_investment_opportunities()
+        opportunities = resolve_data_manager(
+            data_manager
+        ).get_investment_opportunities()
         return json.dumps(opportunities, indent=2)
 
     @mcp.tool()
     def get_recent_sales() -> str:
         """Get all recent sales transactions"""
-        sales = data_manager.get_recent_sales()
+        sales = resolve_data_manager(data_manager).get_recent_sales()
         if is_web_safe_mode():
             identity = get_caller_identity()
             sales = cap_results(
@@ -66,7 +68,7 @@ def register_market_tools(mcp: FastMCP):
     @mcp.tool()
     def get_sales_by_area(area: str) -> str:
         """Get recent sales in a specific area"""
-        sales = data_manager.get_sales_by_area(area)
+        sales = resolve_data_manager(data_manager).get_sales_by_area(area)
         if is_web_safe_mode():
             identity = get_caller_identity()
             sales = cap_results(

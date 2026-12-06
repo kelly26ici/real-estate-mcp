@@ -9,7 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from auth_context import get_caller_identity
 from feature_flags import is_web_safe_mode, max_query_results
 from sanitizers import build_agent_dashboard_payload, cap_results, sanitize_agent
-from utils import data_manager
+from utils import data_manager, resolve_data_manager
 
 
 def register_agent_resources(mcp: FastMCP):
@@ -18,7 +18,7 @@ def register_agent_resources(mcp: FastMCP):
     @mcp.resource("realestate://all-agents")
     def get_all_agents_resource() -> str:
         """Complete listing of all real estate agents"""
-        agents = data_manager.get_all_agents()
+        agents = resolve_data_manager(data_manager).get_all_agents()
         if is_web_safe_mode():
             identity = get_caller_identity()
             agents = cap_results(
@@ -30,7 +30,8 @@ def register_agent_resources(mcp: FastMCP):
     @mcp.resource("realestate://agent/{agent_id}/dashboard")
     def get_agent_dashboard_resource(agent_id: str) -> str:
         """Agent dashboard with performance metrics and listings"""
-        agent = data_manager.get_agent_by_id(agent_id)
+        dm = resolve_data_manager(data_manager)
+        agent = dm.get_agent_by_id(agent_id)
         if not agent:
             return json.dumps(
                 {"error": f"Agent with ID {agent_id} not found"}, indent=2
@@ -39,8 +40,8 @@ def register_agent_resources(mcp: FastMCP):
         dashboard = build_agent_dashboard_payload(
             agent_id=agent_id,
             agent=agent,
-            properties=data_manager.get_properties_by_agent(agent_id),
-            clients=data_manager.get_clients_by_agent(agent_id),
-            sales=data_manager.get_sales_by_agent(agent_id),
+            properties=dm.get_properties_by_agent(agent_id),
+            clients=dm.get_clients_by_agent(agent_id),
+            sales=dm.get_sales_by_agent(agent_id),
         )
         return json.dumps(dashboard, indent=2)
