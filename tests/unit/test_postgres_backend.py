@@ -169,7 +169,7 @@ class TestPostgresDataManager:
             assert sql.count("ESCAPE E'\\\\'") == 2
             assert "LIMIT %s" in sql
             assert params == ("%Pool\\%%", "%Garden\\_\\\\%", 1)
-            return [{"id": "H1", "features": ["Pool%", "Garden_\\\\" ]}]
+            return [{"id": "H1"}]
 
         pool = _FakePool(handler)
         dm = PostgresDataManager(mapping=mapping, pool=pool)
