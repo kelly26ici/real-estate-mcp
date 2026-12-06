@@ -152,6 +152,54 @@ class TestPostgresDataManager:
         assert "LIMIT %s" in executed_sql
         assert executed_params == ("Active", 400000, 600000, "westside", 500)
 
+    def test_feature_filters_run_before_limit_and_escape_like_values(
+        self, monkeypatch
+    ):
+        monkeypatch.setenv("REALESTATE_MCP_MAX_RESULTS", "1")
+        mapping = {
+            "properties": {
+                "table": "homes",
+                "columns": {
+                    "id": "id",
+                    "features": "amenities_json",
+                },
+            }
+        }
+
+        def handler(sql: str, params: Tuple[Any, ...]):
+            assert sql.count("ILIKE %s") == 2
+            assert sql.count("ESCAPE E'\\\\'") == 2
+            assert "LIMIT %s" in sql
+            assert params == ("%Pool\\%%", "%Garden\\_\\\\%", 1)
+            return [
+                {
+                    "id": "H1",
+                    "features": ["Pool%", "Garden_\\\\"],
+                }
+            ]
+
+        pool = _FakePool(handler)
+        dm = PostgresDataManager(mapping=mapping, pool=pool)
+        results = dm.filter_properties(
+            PropertyFilter(features=["Pool%", "Garden_\\"])
+        )
+
+        assert [row["id"] for row in results] == ["H1"]
+        assert len(pool.queries) == 1
+
+    def test_feature_filter_without_mapped_column_returns_no_results(self):
+        mapping = {
+            "properties": {
+                "table": "homes",
+                "columns": {"id": "id"},
+            }
+        }
+        pool = _FakePool(lambda sql, params: [])
+        dm = PostgresDataManager(mapping=mapping, pool=pool)
+
+        assert dm.filter_properties(PropertyFilter(features=["Pool"])) == []
+        assert pool.queries == []
+
     def test_unconfigured_optional_domains_return_empty_cleanly(self):
         mapping = {
             "properties": {
