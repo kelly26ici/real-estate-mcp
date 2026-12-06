@@ -152,9 +152,7 @@ class TestPostgresDataManager:
         assert "LIMIT %s" in executed_sql
         assert executed_params == ("Active", 400000, 600000, "westside", 500)
 
-    def test_feature_filters_run_before_limit_and_escape_like_values(
-        self, monkeypatch
-    ):
+    def test_feature_filters_run_before_limit_and_escape_like_values(self, monkeypatch):
         monkeypatch.setenv("REALESTATE_MCP_MAX_RESULTS", "1")
         mapping = {
             "properties": {
@@ -180,9 +178,7 @@ class TestPostgresDataManager:
 
         pool = _FakePool(handler)
         dm = PostgresDataManager(mapping=mapping, pool=pool)
-        results = dm.filter_properties(
-            PropertyFilter(features=["Pool%", "Garden_\\"])
-        )
+        results = dm.filter_properties(PropertyFilter(features=["Pool%", "Garden_\\"]))
 
         assert [row["id"] for row in results] == ["H1"]
         assert len(pool.queries) == 1
