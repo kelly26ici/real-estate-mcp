@@ -434,21 +434,25 @@ class PostgresDataManager:
                 clauses.append(f"LOWER({ptype_col}) IN ({placeholders})")
                 params.extend(lowered_types)
 
-        rows = self._select_domain("properties", clauses, params)
         req_features = getattr(filters, "features", None)
         if req_features:
-            filtered = []
-            for prop in rows:
-                prop_features = prop.get("features") or []
-                if isinstance(prop_features, str):
-                    prop_features = [prop_features]
-                if all(
-                    any(req.lower() in str(feat).lower() for feat in prop_features)
-                    for req in req_features
-                ):
-                    filtered.append(prop)
-            return filtered
-        return rows
+            features_col = cfg.db_col("features")
+            if not features_col:
+                return []
+
+            # Filter in PostgreSQL before LIMIT. Filtering after _select_domain()
+            # could miss matches beyond the first page of rows.
+            for feature in req_features:
+                escaped = (
+                    str(feature)
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_")
+                )
+                clauses.append(f"CAST({features_col} AS TEXT) ILIKE %s ESCAPE E'\\\\'")
+                params.append(f"%{escaped}%")
+
+        return self._select_domain("properties", clauses, params)
 
     def search_properties(self, query: str) -> List[Dict[str, Any]]:
         cfg = self._domains.get("properties")
