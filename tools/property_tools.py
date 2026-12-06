@@ -7,6 +7,8 @@ from typing import Optional
 
 from mcp.server.fastmcp import FastMCP
 
+from feature_flags import is_web_safe_mode, max_query_results
+from sanitizers import build_property_insights_payload, cap_results, sanitize_property
 from utils import PropertyFilter, data_manager
 
 
@@ -17,6 +19,10 @@ def register_property_tools(mcp: FastMCP):
     def get_all_properties() -> str:
         """Get all active property listings"""
         properties = data_manager.get_all_properties()
+        if is_web_safe_mode():
+            properties = cap_results(
+                [sanitize_property(p) for p in properties], max_query_results()
+            )
         return json.dumps(properties, indent=2)
 
     @mcp.tool()
@@ -24,6 +30,8 @@ def register_property_tools(mcp: FastMCP):
         """Get detailed information about a specific property by ID"""
         property_data = data_manager.get_property_by_id(property_id)
         if property_data:
+            if is_web_safe_mode():
+                property_data = sanitize_property(property_data)
             return json.dumps(property_data, indent=2)
         return f"Property with ID {property_id} not found"
 
@@ -31,6 +39,10 @@ def register_property_tools(mcp: FastMCP):
     def search_properties(query: str) -> str:
         """Search properties by text query (address, description, features, etc.)"""
         results = data_manager.search_properties(query)
+        if is_web_safe_mode():
+            results = cap_results(
+                [sanitize_property(p) for p in results], max_query_results()
+            )
         return json.dumps(
             {"query": query, "results_count": len(results), "properties": results},
             indent=2,
@@ -56,6 +68,10 @@ def register_property_tools(mcp: FastMCP):
         )
 
         results = data_manager.filter_properties(filters)
+        if is_web_safe_mode():
+            results = cap_results(
+                [sanitize_property(p) for p in results], max_query_results()
+            )
         return json.dumps(
             {
                 "filters_applied": {
@@ -78,6 +94,10 @@ def register_property_tools(mcp: FastMCP):
     def get_properties_by_area(area: str) -> str:
         """Get all properties in a specific area"""
         properties = data_manager.get_properties_by_area(area)
+        if is_web_safe_mode():
+            properties = cap_results(
+                [sanitize_property(p) for p in properties], max_query_results()
+            )
         return json.dumps(
             {
                 "area": area,
@@ -95,24 +115,12 @@ def register_property_tools(mcp: FastMCP):
             return f"Property with ID {property_id} not found"
 
         area = prop.get("area", "")
-        agent = data_manager.get_agent_by_id(prop.get("agent_id", ""))
-        area_info = data_manager.get_area_info(area)
-        area_market = data_manager.get_area_market_data(area)
-        comparable_sales = data_manager.get_sales_by_area(area)
-        amenities = data_manager.get_area_amenities(area)
-
-        insights = {
-            "property": prop,
-            "listing_agent": agent,
-            "area_context": {
-                "area_info": area_info,
-                "market_data": area_market,
-                "amenities": amenities,
-            },
-            "comparable_sales": {
-                "count": len(comparable_sales),
-                "sales": comparable_sales,
-            },
-        }
-
+        insights = build_property_insights_payload(
+            prop=prop,
+            agent=data_manager.get_agent_by_id(prop.get("agent_id", "")),
+            area_info=data_manager.get_area_info(area),
+            area_market=data_manager.get_area_market_data(area),
+            comparable_sales=data_manager.get_sales_by_area(area),
+            amenities=data_manager.get_area_amenities(area),
+        )
         return json.dumps(insights, indent=2)

@@ -10,8 +10,7 @@ resources, and prompts, and runs the selected transport. A module-level
 Transport, host, and port are configurable via CLI flags or the
 ``MCP_TRANSPORT`` / ``HOST`` / ``PORT`` environment variables. The default
 transport is ``stdio`` (for Claude Desktop compatibility); pass ``sse`` (or
-``--transport sse``) for remote/web access. The legacy ``python main.py sse``
-invocation is still supported.
+``--transport sse``) or ``streamable-http`` for remote/web access.
 """
 
 from __future__ import annotations
@@ -23,8 +22,10 @@ import sys
 from typing import Literal, cast
 
 from mcp.server.fastmcp import FastMCP
+from starlette.types import ASGIApp
 
-from feature_flags import enabled_categories
+from auth_context import WebAuthMiddleware
+from feature_flags import enabled_categories, is_web_safe_mode
 from prompts import register_all_prompts
 from resources import register_all_resources
 from tools import register_all_tools
@@ -36,8 +37,9 @@ INSTRUCTIONS = (
     "Comprehensive real estate workflow tools for property search and "
     "insights, agent and client management, market and area intelligence, "
     "mortgage/affordability math, comparable-based valuation, and investment "
-    "analysis. Operates on local seed data with optional opt-in live "
-    "integrations. Provides workflow augmentation, not financial or legal advice."
+    "analysis. Operates on local seed data or configured PostgreSQL backend "
+    "with optional opt-in live integrations. Provides workflow augmentation, "
+    "not financial or legal advice."
 )
 TRANSPORTS = ["stdio", "sse", "streamable-http"]
 
@@ -71,9 +73,23 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
         "server_initialized",
         version=SERVER_VERSION,
         enabled_categories=categories,
+        web_safe=is_web_safe_mode(),
         **stats,
     )
     return server
+
+
+def build_http_app(
+    server: FastMCP, transport: Literal["sse", "streamable-http"]
+) -> ASGIApp:
+    """Return the Starlette ASGI app wrapped with :class:`WebAuthMiddleware`."""
+
+    starlette_app = (
+        server.sse_app() if transport == "sse" else server.streamable_http_app()
+    )
+    if is_web_safe_mode() or os.environ.get("REALESTATE_MCP_AUTH_SECRET", "").strip():
+        return WebAuthMiddleware(starlette_app)
+    return starlette_app
 
 
 # Module-level instance for `mcp dev main.py:mcp` and imports.
@@ -120,12 +136,28 @@ def main() -> None:
     mcp.settings.port = args.port
 
     logger.info(
-        "Running %s (transport=%s, host=%s, port=%s)",
+        "Running %s (transport=%s, host=%s, port=%s, web_safe=%s)",
         SERVER_NAME,
         transport,
         args.host,
         args.port,
+        is_web_safe_mode(),
     )
+    if transport in {"sse", "streamable-http"} and (
+        is_web_safe_mode() or os.environ.get("REALESTATE_MCP_AUTH_SECRET", "").strip()
+    ):
+        import uvicorn
+
+        http_transport = cast(Literal["sse", "streamable-http"], transport)
+        app = build_http_app(mcp, http_transport)
+        uvicorn.run(
+            app,
+            host=args.host,
+            port=args.port,
+            log_level=mcp.settings.log_level.lower(),
+        )
+        return
+
     mcp.run(transport=cast(Literal["stdio", "sse", "streamable-http"], transport))
 
 
