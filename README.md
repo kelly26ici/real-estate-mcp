@@ -223,10 +223,10 @@ DANGEROUSLY_OMIT_AUTH=true MCP_AUTO_OPEN_ENABLED=false npx -y @modelcontextproto
 
 | Category | Env flag | Tools |
 |---|---|---|
-| **Property** | `REALESTATE_MCP_ENABLE_PROPERTY` | `search_properties`, `filter_properties`, `get_property_details`, `get_property_insights`, `get_properties_by_area`, `get_properties_by_agent` |
-| **Agent** | `REALESTATE_MCP_ENABLE_AGENT` | `get_agent_profile`, `get_all_agents`, `get_agent_dashboard`, `get_agent_clients`, `get_agent_properties`, `get_agent_sales` |
-| **Market** | `REALESTATE_MCP_ENABLE_MARKET` | `get_market_overview`, `get_area_market`, `get_recent_sales`, `get_investment_opportunities`, `compare_areas`, `get_price_trends`, `get_market_summary` |
-| **Client** | `REALESTATE_MCP_ENABLE_CLIENT` | `get_client_profile`, `get_all_clients`, `match_client_preferences` |
+| **Property** | `REALESTATE_MCP_ENABLE_PROPERTY` | `search_properties`, `filter_properties`, `get_property_details`, `get_property_insights`, `compare_properties`, `get_properties_by_area` |
+| **Agent** | `REALESTATE_MCP_ENABLE_AGENT` | `get_all_agents`, `get_agent_details`, `search_agents`, `get_agent_dashboard`, `get_agent_clients`, `get_agent_properties`, `get_agent_sales` |
+| **Market** | `REALESTATE_MCP_ENABLE_MARKET` | `get_market_overview`, `get_area_market_data`, `get_recent_sales`, `get_sales_by_area`, `get_investment_opportunities`, `compare_areas`, `get_price_analytics` |
+| **Client** | `REALESTATE_MCP_ENABLE_CLIENT` | `get_client_details`, `get_all_clients`, `get_agent_client_summary`, `match_client_preferences` |
 | **Area** | `REALESTATE_MCP_ENABLE_AREA` | `get_comprehensive_area_report`, `get_area_demographics`, `get_schools_data`, `get_parks_data`, `get_shopping_data`, `get_healthcare_data`, `get_city_overview`, `get_area_comparison`, `get_amenities_summary` |
 | **Mortgage** | `REALESTATE_MCP_ENABLE_MORTGAGE` | `calculate_mortgage_payment`, `generate_amortization_schedule`, `estimate_affordability_tool`, `compare_loan_scenarios`, `compare_refinance` |
 | **Valuation** | `REALESTATE_MCP_ENABLE_VALUATION` | `estimate_property_value`, `analyze_investment`, `deep_analyze_property` |
@@ -314,6 +314,63 @@ integration credentials.
 reasoning. When the client does not advertise sampling support (common in
 Cursor and Claude Desktop today), the tool returns the same heuristic
 analysis plus an explanatory note — not an error.
+
+---
+
+## 🌐 Website AI Agents, LangChain `create_agent`, & Reusable PostgreSQL
+
+This MCP server is designed for **AI assistants** (not as a replacement for regular website UI database queries). A website backend hosts the AI chat orchestrator (such as LangChain `create_agent` with `langchain-mcp-adapters`) and connects privately to this MCP server over `streamable-http` or `stdio`.
+
+### 1. Reusable PostgreSQL / Supabase Setup (Any Schema)
+
+Point `DATA_BACKEND=postgres` at any PostgreSQL / Supabase project without editing Python code:
+
+1. Create a least-privilege read-only user using [`sql/readonly_role_template.sql`](sql/readonly_role_template.sql) (`default_transaction_read_only = on`, `SELECT` granted only on public-safe views/columns).
+2. Copy [`pg_mapping.example.json`](pg_mapping.example.json) to match that project's table and column names, then set:
+
+```bash
+export DATA_BACKEND=postgres
+export DATABASE_URL="postgresql://mcp_readonly_reader:SECRET@host:5432/postgres"
+export REALESTATE_MCP_PG_CONFIG="./pg_mapping.json"
+export REALESTATE_MCP_WEB_SAFE=true
+export REALESTATE_MCP_AUTH_SECRET="your-hmac-signing-secret"
+python main.py --transport streamable-http --host 127.0.0.1 --port 8000
+```
+
+Unconfigured optional domains (`sales`, `areas`, `amenities`, `market`) return empty structures cleanly and never mix demo JSON records into live database results.
+
+### 2. Role-Scoped Access (`public` vs. `agent` vs. `admin`)
+
+In `REALESTATE_MCP_WEB_SAFE=true`:
+- **Public visitors (`public`):** Can search, filter, and ask the AI to compare listings (`compare_properties`), view **public agent profiles & listings** (without client PII or testimonials), explore neighborhoods/market trends, run mortgage/CMA calculators, and use enabled live integrations.
+- **Logged-in agents (`agent`):** Can also query their own customer counts (`get_agent_client_summary` — *"How many customers have I had?"*) and own client details, strictly scoped to the verified `agent_id` in the backend-signed token.
+- **Admins (`admin`):** Organization-wide read-only visibility across agents, clients, and `get_data_summary`.
+
+### 3. LangChain `create_agent` Example
+
+Mint a short-lived signed token on your backend using `auth_context.mint_auth_token(...)` and pass it via `MultiServerMCPClient`:
+
+```python
+from langchain.agents import create_agent
+from langchain_mcp_adapters.client import MultiServerMCPClient
+from auth_context import mint_auth_token
+
+# For an anonymous website visitor, pass role="public" (or omit header if
+# REALESTATE_MCP_ALLOW_ANONYMOUS_PUBLIC=true). For a logged-in agent:
+token = mint_auth_token(role="agent", agent_id="AGENT001", secret="your-hmac-signing-secret")
+
+client = MultiServerMCPClient(
+    {
+        "real_estate": {
+            "transport": "streamable_http",
+            "url": "http://127.0.0.1:8000/mcp",
+            "headers": {"Authorization": f"Bearer {token}"},
+        }
+    }
+)
+tools = await client.get_tools()
+agent = create_agent(model="openai:gpt-4.1", tools=tools)
+```
 
 ---
 

@@ -2,10 +2,8 @@
 #
 #   docker compose up --build
 #
-# The server is exposed over SSE at http://localhost:8000/sse.
-# Optional live integrations are disabled by default; enable them by
-# setting the corresponding environment variables (for example in a
-# .env file placed next to this compose file).
+# Exposes streamable-http on http://localhost:8000/mcp (or SSE on /sse).
+# Live integrations remain disabled by default; enable only what each project needs.
 services:
   real-estate-mcp:
     build: .
@@ -15,14 +13,36 @@ services:
     environment:
       HOST: "0.0.0.0"
       PORT: "8000"
-      MCP_TRANSPORT: "sse"
-      LOG_LEVEL: "INFO"
+      MCP_TRANSPORT: "${MCP_TRANSPORT:-streamable-http}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
 
-      # --- Census (free, preferred for demographics) ---
+      # --- Reusable PostgreSQL / Supabase backend ---
+      DATA_BACKEND: "${DATA_BACKEND:-json}"
+      DATABASE_URL: "${DATABASE_URL:-}"
+      REALESTATE_MCP_PG_CONFIG: "${REALESTATE_MCP_PG_CONFIG:-}"
+
+      # --- Role-scoped web-safe hardening ---
+      REALESTATE_MCP_WEB_SAFE: "${REALESTATE_MCP_WEB_SAFE:-true}"
+      REALESTATE_MCP_MAX_RESULTS: "${REALESTATE_MCP_MAX_RESULTS:-25}"
+      REALESTATE_MCP_AUTH_SECRET: "${REALESTATE_MCP_AUTH_SECRET:-}"
+      REALESTATE_MCP_ALLOW_ANONYMOUS_PUBLIC: "${REALESTATE_MCP_ALLOW_ANONYMOUS_PUBLIC:-true}"
+
+      # --- Free integrations (opt-in per project) ---
       CENSUS_ENABLED: "${CENSUS_ENABLED:-false}"
       CENSUS_API_KEY: "${CENSUS_API_KEY:-}"
+      WALKSCORE_ENABLED: "${WALKSCORE_ENABLED:-false}"
+      WALKSCORE_API_KEY: "${WALKSCORE_API_KEY:-}"
+      FEMA_ENABLED: "${FEMA_ENABLED:-false}"
+      FRED_ENABLED: "${FRED_ENABLED:-false}"
+      FRED_API_KEY: "${FRED_API_KEY:-}"
+      FBI_CRIME_ENABLED: "${FBI_CRIME_ENABLED:-false}"
+      FBI_CRIME_API_KEY: "${FBI_CRIME_API_KEY:-}"
+      EPA_ENABLED: "${EPA_ENABLED:-false}"
+      NOAA_ENABLED: "${NOAA_ENABLED:-false}"
 
-      # --- RentCast (metered; may incur costs; disabled by default) ---
+      # --- Paid/metered integrations (opt-in per project) ---
       RENTCAST_ENABLED: "${RENTCAST_ENABLED:-false}"
       RENTCAST_API_KEY: "${RENTCAST_API_KEY:-}"
+      ZILLOW_ENABLED: "${ZILLOW_ENABLED:-false}"
+      ZILLOW_API_KEY: "${ZILLOW_API_KEY:-}"
     restart: unless-stopped
