@@ -89,6 +89,10 @@ INTERNAL_SALE_FIELDS = PUBLIC_SALE_FIELDS | frozenset(
     {"buyer_type", "financing", "appraisal_value", "concessions", "notes"}
 )
 
+# Nested agent summary sales in seed data use `address` instead of `property_address`.
+NESTED_AGENT_SALE_EXTRA = frozenset({"address"})
+TESTIMONIAL_FIELDS = frozenset({"client_name", "rating", "comment"})
+
 ALLOWED_CLIENT_FIELDS = frozenset(
     {
         "id",
@@ -124,27 +128,59 @@ def sanitize_property(record: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def sanitize_agent(
-    record: Mapping[str, Any], role: CallerRole = "public"
+    record: Mapping[str, Any],
+    role: CallerRole = "public",
+    *,
+    caller: Optional[CallerIdentity] = None,
 ) -> Dict[str, Any]:
-    """Return allowlisted agent profile fields for ``role``.
+    """Return allowlisted agent profile fields for ``caller`` / ``role``.
 
-    Public website visitors never receive ``client_testimonials`` (which contain
-    client names) or any unexpected private fields.
+    ``client_testimonials`` (which may contain client names) are retained only
+    for admins or the owning agent (``agent['id'] == caller.agent_id``).
+    Nested ``recent_sales`` entries are recursively sanitized.
     """
-    fields = PUBLIC_AGENT_FIELDS if role == "public" else INTERNAL_AGENT_FIELDS
-    return sanitize_record(record, fields)
+    effective_caller = caller or CallerIdentity(role=role)
+    is_owner_or_admin = effective_caller.can_access_agent_clients(record.get("id"))
+    fields = INTERNAL_AGENT_FIELDS if is_owner_or_admin else PUBLIC_AGENT_FIELDS
+    sanitized = sanitize_record(record, fields)
+
+    raw_sales = sanitized.get("recent_sales")
+    if isinstance(raw_sales, list):
+        nested_sale_role: CallerRole = (
+            effective_caller.role if is_owner_or_admin else "public"
+        )
+        sanitized["recent_sales"] = [
+            sanitize_sale(
+                item, role=nested_sale_role, extra_fields=NESTED_AGENT_SALE_EXTRA
+            )
+            for item in raw_sales
+            if isinstance(item, Mapping)
+        ]
+
+    raw_testimonials = sanitized.get("client_testimonials")
+    if isinstance(raw_testimonials, list):
+        sanitized["client_testimonials"] = [
+            sanitize_record(item, TESTIMONIAL_FIELDS)
+            for item in raw_testimonials
+            if isinstance(item, Mapping)
+        ]
+
+    return sanitized
 
 
 def sanitize_sale(
-    record: Mapping[str, Any], role: CallerRole = "public"
+    record: Mapping[str, Any],
+    role: CallerRole = "public",
+    *,
+    extra_fields: AbstractSet[str] = frozenset(),
 ) -> Dict[str, Any]:
     """Return allowlisted recent-sale fields for ``role``.
 
     Public website visitors receive market metrics only (no internal deal notes,
     buyer types, financing, or concessions).
     """
-    fields = PUBLIC_SALE_FIELDS if role == "public" else INTERNAL_SALE_FIELDS
-    return sanitize_record(record, fields)
+    base = PUBLIC_SALE_FIELDS if role == "public" else INTERNAL_SALE_FIELDS
+    return sanitize_record(record, base | extra_fields)
 
 
 def sanitize_client(record: Mapping[str, Any]) -> Dict[str, Any]:
@@ -195,6 +231,7 @@ def build_agent_dashboard_payload(
     caller = identity or get_caller_identity()
     limit = max_query_results()
     include_clients = caller.can_access_agent_clients(agent_id)
+    sale_role: CallerRole = caller.role if include_clients else "public"
     metrics: Dict[str, Any] = {
         "active_listings": len(properties),
         "recent_sales_count": len(recent_sales),
@@ -202,13 +239,13 @@ def build_agent_dashboard_payload(
         "avg_days_on_market": avg_days_on_market,
     }
     dashboard: Dict[str, Any] = {
-        "agent_info": sanitize_agent(agent, role=caller.role),
+        "agent_info": sanitize_agent(agent, caller=caller),
         "performance_metrics": metrics,
         "active_listings": cap_results(
             [sanitize_property(p) for p in properties], limit
         ),
         "recent_sales": cap_results(
-            [sanitize_sale(s, role=caller.role) for s in sales], limit
+            [sanitize_sale(s, role=sale_role) for s in sales], limit
         ),
     }
     if include_clients:
@@ -250,7 +287,7 @@ def build_property_insights_payload(
     )
     return {
         "property": sanitize_property(prop),
-        "listing_agent": sanitize_agent(agent, role=caller.role) if agent else None,
+        "listing_agent": sanitize_agent(agent, caller=caller) if agent else None,
         "area_context": {
             "area_info": area_info,
             "market_data": area_market,

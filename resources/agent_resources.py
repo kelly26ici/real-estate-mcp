@@ -22,7 +22,7 @@ def register_agent_resources(mcp: FastMCP):
         if is_web_safe_mode():
             identity = get_caller_identity()
             agents = cap_results(
-                [sanitize_agent(a, role=identity.role) for a in agents],
+                [sanitize_agent(a, caller=identity) for a in agents],
                 max_query_results(),
             )
         return json.dumps(agents, indent=2)

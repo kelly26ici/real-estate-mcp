@@ -8,7 +8,7 @@ import json
 
 from mcp.server.fastmcp import FastMCP
 
-from auth_context import get_caller_identity
+from auth_context import CallerRole, get_caller_identity
 from feature_flags import is_web_safe_mode, max_query_results
 from sanitizers import (
     build_agent_dashboard_payload,
@@ -31,7 +31,7 @@ def register_agent_tools(mcp: FastMCP):
         if is_web_safe_mode():
             identity = get_caller_identity()
             agents = cap_results(
-                [sanitize_agent(a, role=identity.role) for a in agents],
+                [sanitize_agent(a, caller=identity) for a in agents],
                 max_query_results(),
             )
         return json.dumps(agents, indent=2)
@@ -43,7 +43,7 @@ def register_agent_tools(mcp: FastMCP):
         if agent:
             if is_web_safe_mode():
                 identity = get_caller_identity()
-                agent = sanitize_agent(agent, role=identity.role)
+                agent = sanitize_agent(agent, caller=identity)
             return json.dumps(agent, indent=2)
         return f"Agent with ID {agent_id} not found"
 
@@ -54,7 +54,7 @@ def register_agent_tools(mcp: FastMCP):
         if is_web_safe_mode():
             identity = get_caller_identity()
             results = cap_results(
-                [sanitize_agent(a, role=identity.role) for a in results],
+                [sanitize_agent(a, caller=identity) for a in results],
                 max_query_results(),
             )
         return json.dumps(
@@ -90,8 +90,13 @@ def register_agent_tools(mcp: FastMCP):
         agent = dm.get_agent_by_id(agent_id)
         if is_web_safe_mode():
             identity = get_caller_identity()
+            sale_role: CallerRole = (
+                identity.role
+                if identity.can_access_agent_clients(agent_id)
+                else "public"
+            )
             sales = cap_results(
-                [sanitize_sale(s, role=identity.role) for s in sales],
+                [sanitize_sale(s, role=sale_role) for s in sales],
                 max_query_results(),
             )
 
