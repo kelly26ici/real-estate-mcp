@@ -449,9 +449,7 @@ class PostgresDataManager:
                     .replace("%", "\\%")
                     .replace("_", "\\_")
                 )
-                clauses.append(
-                    f"CAST({features_col} AS TEXT) ILIKE %s ESCAPE E'\\\\'"
-                )
+                clauses.append(f"CAST({features_col} AS TEXT) ILIKE %s ESCAPE E'\\\\'")
                 params.append(f"%{escaped}%")
 
         return self._select_domain("properties", clauses, params)
