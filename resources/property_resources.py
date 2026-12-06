@@ -6,6 +6,8 @@ import json
 
 from mcp.server.fastmcp import FastMCP
 
+from feature_flags import is_web_safe_mode, max_query_results
+from sanitizers import build_property_insights_payload, cap_results, sanitize_property
 from utils import data_manager
 
 
@@ -16,12 +18,20 @@ def register_property_resources(mcp: FastMCP):
     def get_all_properties_resource() -> str:
         """Complete listing of all active properties"""
         properties = data_manager.get_all_properties()
+        if is_web_safe_mode():
+            properties = cap_results(
+                [sanitize_property(p) for p in properties], max_query_results()
+            )
         return json.dumps(properties, indent=2)
 
     @mcp.resource("realestate://properties/area/{area}")
     def get_area_properties_resource(area: str) -> str:
         """Properties in a specific area"""
         properties = data_manager.get_properties_by_area(area)
+        if is_web_safe_mode():
+            properties = cap_results(
+                [sanitize_property(p) for p in properties], max_query_results()
+            )
         return json.dumps(
             {
                 "area": area,
@@ -41,24 +51,12 @@ def register_property_resources(mcp: FastMCP):
             )
 
         area = prop.get("area", "")
-        agent = data_manager.get_agent_by_id(prop.get("agent_id", ""))
-        area_info = data_manager.get_area_info(area)
-        area_market = data_manager.get_area_market_data(area)
-        comparable_sales = data_manager.get_sales_by_area(area)
-        amenities = data_manager.get_area_amenities(area)
-
-        insights = {
-            "property": prop,
-            "listing_agent": agent,
-            "area_context": {
-                "area_info": area_info,
-                "market_data": area_market,
-                "amenities": amenities,
-            },
-            "comparable_sales": {
-                "count": len(comparable_sales),
-                "sales": comparable_sales,
-            },
-        }
-
+        insights = build_property_insights_payload(
+            prop=prop,
+            agent=data_manager.get_agent_by_id(prop.get("agent_id", "")),
+            area_info=data_manager.get_area_info(area),
+            area_market=data_manager.get_area_market_data(area),
+            comparable_sales=data_manager.get_sales_by_area(area),
+            amenities=data_manager.get_area_amenities(area),
+        )
         return json.dumps(insights, indent=2)

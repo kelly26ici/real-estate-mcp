@@ -6,8 +6,15 @@ import json
 
 from mcp.server.fastmcp import FastMCP
 
-from feature_flags import enabled_categories
+from auth_context import get_caller_identity
+from feature_flags import enabled_categories, is_web_safe_mode
 from utils import audit, data_manager
+
+
+def _admin_required_error() -> str:
+    return json.dumps(
+        {"error": "Unauthorized: system tools require admin role."}, indent=2
+    )
 
 
 def register_system_tools(mcp: FastMCP):
@@ -16,6 +23,8 @@ def register_system_tools(mcp: FastMCP):
     @mcp.tool()
     def refresh_data() -> str:
         """Refresh all cached data from files"""
+        if is_web_safe_mode() and not get_caller_identity().is_admin():
+            return _admin_required_error()
         audit("refresh_data")
         data_manager.refresh_data()
         return "Data cache refreshed successfully"
@@ -23,6 +32,8 @@ def register_system_tools(mcp: FastMCP):
     @mcp.tool()
     def get_server_info() -> str:
         """Get server version, data statistics, and enabled tool categories."""
+        if is_web_safe_mode() and not get_caller_identity().is_admin():
+            return _admin_required_error()
         audit("get_server_info")
         return json.dumps(
             {
@@ -37,6 +48,8 @@ def register_system_tools(mcp: FastMCP):
     @mcp.tool()
     def get_data_summary() -> str:
         """Get summary statistics of all data in the system"""
+        if is_web_safe_mode() and not get_caller_identity().is_admin():
+            return _admin_required_error()
         summary = {
             "properties": {
                 "total_active_listings": len(data_manager.get_all_properties()),

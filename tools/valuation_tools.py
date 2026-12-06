@@ -12,6 +12,9 @@ from typing import Any, Dict, List, Optional
 
 from mcp.server.fastmcp import FastMCP
 
+from auth_context import get_caller_identity
+from feature_flags import is_web_safe_mode, max_query_results
+from sanitizers import cap_results, sanitize_sale
 from tools.finance_helpers import investment_metrics
 from utils import audit, get_data_manager
 
@@ -102,6 +105,13 @@ def register_valuation_tools(mcp: FastMCP) -> None:
             )
         prices = [c.get("sale_price", 0) for c in comps if c.get("sale_price")]
         doms = [c.get("days_on_market", 0) for c in comps if "days_on_market" in c]
+        returned_comps = comps
+        if is_web_safe_mode():
+            identity = get_caller_identity()
+            returned_comps = cap_results(
+                [sanitize_sale(c, role=identity.role) for c in comps],
+                max_query_results(),
+            )
         return json.dumps(
             {
                 "area": area,
@@ -115,7 +125,7 @@ def register_valuation_tools(mcp: FastMCP) -> None:
                 "average_days_on_market": (
                     round(sum(doms) / len(doms), 1) if doms else None
                 ),
-                "comparables": comps,
+                "comparables": returned_comps,
                 "disclaimer": DISCLAIMER,
             },
             indent=2,

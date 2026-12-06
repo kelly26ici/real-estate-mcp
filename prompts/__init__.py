@@ -7,6 +7,8 @@ Provides a single entry point for prompt initialization.
 
 from mcp.server.fastmcp import FastMCP
 
+from feature_flags import is_category_enabled
+
 from .agent_prompts import register_agent_prompts
 from .client_prompts import register_client_prompts
 from .finance_prompts import register_finance_prompts
@@ -16,24 +18,22 @@ from .property_prompts import register_property_prompts
 
 def register_all_prompts(mcp: FastMCP):
     """
-    Register all prompt templates with the MCP server
+    Register enabled prompt templates with the MCP server.
 
-    This function imports and registers prompts from all categories:
-    - Property prompts: Property analysis and comparison
-    - Client prompts: Client matching and consultation
-    - Market prompts: Market analysis and investment opportunities
-    - Agent prompts: Agent performance and business development
-
-    Args:
-        mcp: The FastMCP server instance to register prompts with
+    Categories follow ``feature_flags.is_category_enabled`` so disabling a
+    domain suppresses its matching workflow prompt templates as well.
     """
 
-    # Register all prompt categories
-    register_property_prompts(mcp)
-    register_client_prompts(mcp)
-    register_market_prompts(mcp)
-    register_agent_prompts(mcp)
-    register_finance_prompts(mcp)
+    if is_category_enabled("property"):
+        register_property_prompts(mcp)
+    if is_category_enabled("client"):
+        register_client_prompts(mcp)
+    if is_category_enabled("market"):
+        register_market_prompts(mcp)
+    if is_category_enabled("agent"):
+        register_agent_prompts(mcp)
+    if is_category_enabled("mortgage") or is_category_enabled("valuation"):
+        register_finance_prompts(mcp)
 
 
 # Export the main registration function

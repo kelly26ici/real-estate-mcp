@@ -13,6 +13,7 @@ from typing import Any, Dict, Optional
 from mcp import types
 from mcp.server.fastmcp import Context, FastMCP
 
+from feature_flags import is_web_safe_mode
 from utils import audit, get_data_manager
 
 _SAMPLING_CAPABILITY = types.ClientCapabilities(sampling=types.SamplingCapability())
@@ -93,6 +94,16 @@ def register_deep_analysis_tools(mcp: FastMCP) -> None:
         heuristic = _heuristic_summary(data, property_id)
         if "error" in heuristic:
             return json.dumps(heuristic, indent=2)
+
+        if is_web_safe_mode():
+            return _heuristic_only_payload(
+                property_id,
+                heuristic,
+                note=(
+                    "Web-safe mode uses deterministic heuristic analysis; "
+                    "synthesize final reasoning in the host AI agent."
+                ),
+            )
 
         supports_sampling = False
         if ctx is not None:

@@ -6,6 +6,9 @@ import json
 
 from mcp.server.fastmcp import FastMCP
 
+from auth_context import get_caller_identity
+from feature_flags import is_web_safe_mode, max_query_results
+from sanitizers import build_agent_dashboard_payload, cap_results, sanitize_agent
 from utils import data_manager
 
 
@@ -16,6 +19,12 @@ def register_agent_resources(mcp: FastMCP):
     def get_all_agents_resource() -> str:
         """Complete listing of all real estate agents"""
         agents = data_manager.get_all_agents()
+        if is_web_safe_mode():
+            identity = get_caller_identity()
+            agents = cap_results(
+                [sanitize_agent(a, role=identity.role) for a in agents],
+                max_query_results(),
+            )
         return json.dumps(agents, indent=2)
 
     @mcp.resource("realestate://agent/{agent_id}/dashboard")
@@ -27,31 +36,11 @@ def register_agent_resources(mcp: FastMCP):
                 {"error": f"Agent with ID {agent_id} not found"}, indent=2
             )
 
-        properties = data_manager.get_properties_by_agent(agent_id)
-        clients = data_manager.get_clients_by_agent(agent_id)
-        sales = data_manager.get_sales_by_agent(agent_id)
-
-        recent_sales = agent.get("recent_sales", [])
-        total_sales_volume = sum(sale.get("sale_price", 0) for sale in recent_sales)
-        avg_days_on_market = (
-            sum(sale.get("days_on_market", 0) for sale in recent_sales)
-            / len(recent_sales)
-            if recent_sales
-            else 0
+        dashboard = build_agent_dashboard_payload(
+            agent_id=agent_id,
+            agent=agent,
+            properties=data_manager.get_properties_by_agent(agent_id),
+            clients=data_manager.get_clients_by_agent(agent_id),
+            sales=data_manager.get_sales_by_agent(agent_id),
         )
-
-        dashboard = {
-            "agent_info": agent,
-            "performance_metrics": {
-                "active_listings": len(properties),
-                "total_clients": len(clients),
-                "recent_sales_count": len(recent_sales),
-                "total_sales_volume": total_sales_volume,
-                "avg_days_on_market": avg_days_on_market,
-            },
-            "active_listings": properties,
-            "clients": clients,
-            "recent_sales": sales,
-        }
-
         return json.dumps(dashboard, indent=2)

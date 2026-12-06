@@ -1,4 +1,4 @@
-"""Server configuration resources (always registered)."""
+"""Server configuration resources (admin-only in web-safe mode)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import json
 
 from mcp.server.fastmcp import FastMCP
 
-from feature_flags import TOOL_CATEGORIES, enabled_categories
+from auth_context import get_caller_identity
+from feature_flags import TOOL_CATEGORIES, enabled_categories, is_web_safe_mode
 from utils import audit, get_data_manager
 
 
@@ -16,6 +17,11 @@ def register_config_resources(mcp: FastMCP) -> None:
     @mcp.resource("realestate://server-config")
     def server_config() -> str:
         """Report enabled tool categories and their environment variable names."""
+        if is_web_safe_mode() and not get_caller_identity().is_admin():
+            return json.dumps(
+                {"error": "Unauthorized: server config requires admin role."},
+                indent=2,
+            )
         audit("resource_server_config")
         categories = enabled_categories()
         return json.dumps(

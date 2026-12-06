@@ -6,7 +6,10 @@ import json
 
 from mcp.server.fastmcp import FastMCP
 
-from utils import data_manager
+from auth_context import get_caller_identity
+from feature_flags import is_web_safe_mode, max_query_results
+from sanitizers import cap_results, sanitize_property
+from utils import PropertyFilter, audit, data_manager
 
 
 def register_client_resources(mcp: FastMCP):
@@ -15,13 +18,37 @@ def register_client_resources(mcp: FastMCP):
     @mcp.resource("realestate://client/{client_id}/matches")
     def get_client_matches_resource(client_id: str) -> str:
         """Properties matching a client's preferences"""
-        from utils import PropertyFilter
+        if is_web_safe_mode():
+            identity = get_caller_identity()
+            audit(
+                "resource_client_matches",
+                client_id=client_id,
+                role=identity.role,
+                agent_id=identity.agent_id,
+            )
+            if identity.role == "public":
+                return json.dumps(
+                    {
+                        "error": (
+                            "Unauthorized: client data requires authenticated "
+                            "agent or admin role."
+                        )
+                    },
+                    indent=2,
+                )
 
         client = data_manager.get_client_by_id(client_id)
         if not client:
             return json.dumps(
                 {"error": f"Client with ID {client_id} not found"}, indent=2
             )
+
+        if is_web_safe_mode():
+            identity = get_caller_identity()
+            if not identity.can_access_agent_clients(client.get("agent_id")):
+                return json.dumps(
+                    {"error": "Client not found or access denied."}, indent=2
+                )
 
         if client.get("type") != "Buyer":
             return json.dumps(
@@ -49,6 +76,11 @@ def register_client_resources(mcp: FastMCP):
         )
 
         matching_properties = data_manager.filter_properties(filters)
+        if is_web_safe_mode():
+            matching_properties = cap_results(
+                [sanitize_property(p) for p in matching_properties],
+                max_query_results(),
+            )
 
         return json.dumps(
             {
