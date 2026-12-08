@@ -22,6 +22,7 @@ import sys
 from typing import Literal, cast
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.types import ASGIApp
 
 from auth_context import WebAuthMiddleware
@@ -54,11 +55,21 @@ logger = logging.getLogger("real_estate_mcp")
 def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
     """Build and fully configure the FastMCP server instance."""
 
+    external_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    transport_security = None
+    if external_host:
+        transport_security = TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=[external_host, f"{external_host}:*"],
+            allowed_origins=[f"https://{external_host}", f"http://{external_host}"],
+        )
+
     server = FastMCP(
         SERVER_NAME,
         instructions=INSTRUCTIONS,
         host=host,
         port=port,
+        transport_security=transport_security,
     )
     register_all_tools(server)
     register_all_resources(server)
