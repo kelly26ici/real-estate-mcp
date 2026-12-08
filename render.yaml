@@ -1,0 +1,20 @@
+projects:
+  - name: real-estate-mcp
+    environments:
+      - name: production
+        services:
+          - type: web
+            name: real-estate-mcp
+            runtime: python
+            region: frankfurt
+            plan: free
+            buildCommand: pip install -r requirements.txt
+            startCommand: python main.py --transport streamable-http --host 0.0.0.0 --port $PORT
+            autoDeployTrigger: commit
+            envVars:
+              - key: REALESTATE_MCP_WEB_SAFE
+                value: "true"
+              - key: REALESTATE_MCP_ALLOW_ANONYMOUS_PUBLIC
+                value: "true"
+              - key: REALESTATE_MCP_AUTH_SECRET
+                generateValue: true
